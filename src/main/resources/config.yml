@@ -13,3 +13,8 @@ custom-model: true
 
 # Включить крафт (аметист / алмаз / осколок эха / звезда Нижнего мира)
 enable-recipe: true
+
+# Звуки (названия как в игре, например: block.amethyst_block.resonate,
+# block.beacon.activate, entity.enderman.teleport, item.chorus_fruit.teleport)
+sound-depart: block.amethyst_block.resonate
+sound-arrive: block.beacon.activate

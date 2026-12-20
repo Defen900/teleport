@@ -1,7 +1,7 @@
 name: TeleportCrystal
 version: 1.0.0
 main: ru.example.teleportcrystal.TeleportCrystal
-api-version: '1.21'
+api-version: '26.3'
 folia-supported: true
 description: Кристалл телепортации - возвращает на точку, поставленную кристаллом
 commands:
