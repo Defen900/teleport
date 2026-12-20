@@ -18,7 +18,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'   # если для вашей версии Folia нужна новее (например 25) - поменяйте тут и в pom.xml
+          java-version: '25'
           cache: maven
 
       - name: Build plugin
