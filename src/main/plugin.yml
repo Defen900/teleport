@@ -1,0 +1,16 @@
+name: TeleportCrystal
+version: 1.0.0
+main: ru.example.teleportcrystal.TeleportCrystal
+api-version: '1.21'
+folia-supported: true
+description: Кристалл телепортации - возвращает на точку, поставленную кристаллом
+commands:
+  tcgive:
+    description: Выдать кристалл телепортации
+    usage: /tcgive [игрок]
+    permission: teleportcrystal.give
+permissions:
+  teleportcrystal.give:
+    default: op
+  teleportcrystal.use:
+    default: true
