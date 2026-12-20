@@ -10,10 +10,10 @@
     <packaging>jar</packaging>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Поставьте версию Paper/Folia API под ваш сервер -->
-        <paper.api.version>1.21.8-R0.1-SNAPSHOT</paper.api.version>
+        <!-- Folia 26.3 API (актуальные сборки: https://repo.papermc.io/service/rest/repository/browse/maven-public/dev/folia/folia-api/) -->
+        <folia.api.version>26.3.build.5-alpha</folia.api.version>
     </properties>
 
     <repositories>
@@ -27,7 +27,7 @@
         <dependency>
             <groupId>dev.folia</groupId>
             <artifactId>folia-api</artifactId>
-            <version>${paper.api.version}</version>
+            <version>${folia.api.version}</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>
