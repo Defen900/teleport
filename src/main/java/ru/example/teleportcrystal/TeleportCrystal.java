@@ -9,12 +9,12 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -24,7 +24,6 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -53,6 +52,9 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
     private boolean consumeOnUse;
     private boolean totemAnimation;
     private boolean customModel;
+    private Sound departSound;
+    private Sound arriveSound;
+    private NamespacedKey tempTotemKey;
     private boolean keepRecipe;
 
     @Override
@@ -65,6 +67,9 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
         keepRecipe = getConfig().getBoolean("enable-recipe", true);
 
         crystalKey = new NamespacedKey(this, "teleport_crystal");
+        tempTotemKey = new NamespacedKey(this, "temp_totem");
+        departSound = parseSound(getConfig().getString("sound-depart", "block.amethyst_block.resonate"), Sound.BLOCK_AMETHYST_BLOCK_RESONATE);
+        arriveSound = parseSound(getConfig().getString("sound-arrive", "block.beacon.activate"), Sound.BLOCK_BEACON_ACTIVATE);
         pointKey = new NamespacedKey(this, "checkpoint");
 
         getServer().getPluginManager().registerEvents(this, this);
@@ -72,6 +77,15 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
         if (cmd != null) cmd.setExecutor(this);
 
         if (keepRecipe) registerRecipe();
+    }
+
+    private Sound parseSound(String name, Sound fallback) {
+        try {
+            Sound snd = Registry.SOUNDS.get(NamespacedKey.minecraft(name.toLowerCase().replace("minecraft:", "")));
+            if (snd != null) return snd;
+        } catch (Exception ignored) { }
+        getLogger().warning("Неизвестный звук '" + name + "', использую стандартный");
+        return fallback;
     }
 
     // ---------------------------------------------------------------- рецепт
@@ -100,8 +114,7 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
             // иконка из ресурспака (assets/teleportcrystal/...)
             meta.setItemModel(new NamespacedKey("teleportcrystal", "teleport_crystal"));
         }
-        meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        meta.setEnchantmentGlintOverride(true);
         meta.getPersistentDataContainer().set(crystalKey, PersistentDataType.BYTE, (byte) 1);
         meta.lore(loreFor(null));
         item.setItemMeta(meta);
@@ -207,7 +220,7 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
 
         Location from = player.getLocation();
         from.getWorld().spawnParticle(Particle.PORTAL, from.clone().add(0, 1, 0), 40, 0.4, 0.8, 0.4, 0.2);
-        from.getWorld().playSound(from, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1f);
+        from.getWorld().playSound(from, departSound, 1f, 1f);
 
         // Одноразовый: забираем кристалл сразу, при неудаче вернём
         final ItemStack spent = item.clone();
@@ -229,14 +242,54 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
                 }
                 Location at = player.getLocation();
                 at.getWorld().spawnParticle(Particle.PORTAL, at.clone().add(0, 1, 0), 40, 0.4, 0.8, 0.4, 0.2);
-                at.getWorld().playSound(at, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1.2f);
-                if (totemAnimation) {
-                    // Анимация как у Тотема бессмертия (видна игроку + частицы вокруг)
-                    player.playEffect(EntityEffect.TOTEM_RESURRECT);
-                }
+                at.getWorld().playSound(at, arriveSound, 1f, 1f);
+                if (totemAnimation) playTotemAnimation(player);
                 player.sendMessage(Component.text("Вы вернулись на чекпоинт.", NamedTextColor.LIGHT_PURPLE));
             }, null);
         });
+    }
+
+    /**
+     * Клиент рисует в анимации тотем из руки игрока. Поэтому на пару тиков
+     * кладём в пустую основную руку тотем с моделью кристалла и убираем его.
+     */
+    private void playTotemAnimation(Player player) {
+        boolean swapped = false;
+        if (customModel) {
+            ItemStack totem = new ItemStack(Material.TOTEM_OF_UNDYING);
+            ItemMeta meta = totem.getItemMeta();
+            meta.setItemModel(new NamespacedKey("teleportcrystal", "teleport_crystal"));
+            meta.getPersistentDataContainer().set(tempTotemKey, PersistentDataType.BYTE, (byte) 1);
+            totem.setItemMeta(meta);
+            var inv = player.getInventory();
+            if (inv.getItemInMainHand().getType() == Material.AIR) {
+                inv.setItemInMainHand(totem);
+                swapped = true;
+            } else if (inv.getItemInOffHand().getType() == Material.AIR) {
+                inv.setItemInOffHand(totem);
+                swapped = true;
+            }
+        }
+        // даём клиенту время получить предмет в руке, потом запускаем анимацию
+        player.getScheduler().runDelayed(this, t -> player.playEffect(EntityEffect.TOTEM_RESURRECT), null, swapped ? 4L : 1L);
+        if (swapped) {
+            player.getScheduler().runDelayed(this, t -> removeTempTotems(player), null, 20L);
+        }
+    }
+
+    private void removeTempTotems(Player player) {
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack it = inv.getItem(i);
+            if (it != null && it.hasItemMeta()
+                    && it.getItemMeta().getPersistentDataContainer().has(tempTotemKey, PersistentDataType.BYTE)) {
+                inv.setItem(i, null);
+            }
+        }
+        ItemStack off = inv.getItemInOffHand();
+        if (off.hasItemMeta() && off.getItemMeta().getPersistentDataContainer().has(tempTotemKey, PersistentDataType.BYTE)) {
+            inv.setItemInOffHand(null);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -247,6 +300,15 @@ public final class TeleportCrystal extends JavaPlugin implements Listener, Comma
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cooldowns.remove(event.getPlayer().getUniqueId());
+        removeTempTotems(event.getPlayer());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDropTemp(org.bukkit.event.player.PlayerDropItemEvent event) {
+        ItemStack it = event.getItemDrop().getItemStack();
+        if (it.hasItemMeta() && it.getItemMeta().getPersistentDataContainer().has(tempTotemKey, PersistentDataType.BYTE)) {
+            event.getItemDrop().remove();
+        }
     }
 
     // ---------------------------------------------------------------- команда
